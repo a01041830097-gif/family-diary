@@ -2,8 +2,6 @@
 
 import { createClient, createServiceClient } from '@/lib/supabase/server'
 import { revalidatePath } from 'next/cache'
-import { v4 as uuidv4 } from 'uuid'
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE } from '@/lib/constants'
 import type { Album, Photo, CombinedPhoto, PhotoDateGroup } from '@/types'
 import { format } from 'date-fns'
 import { ko } from 'date-fns/locale'
@@ -212,96 +210,49 @@ export async function getPhotosByDate(): Promise<PhotoDateGroup[]> {
   }))
 }
 
-// 사진 업로드 (여러 장)
-// photoDate는 FormData의 'photoDate' 필드로 전달 ('YYYY-MM-DD')
-export async function uploadPhotos(
-  formData: FormData,
-  albumId: string,
-  authorName: string,
-): Promise<Photo[]> {
+// 사진 메타데이터 DB 저장 (Storage 업로드는 클라이언트에서 직접 처리)
+export async function savePhotoRecord(input: {
+  albumId: string
+  authorName: string
+  storagePath: string
+  publicUrl: string
+  fileName: string
+  fileSize: number
+  mimeType: string
+  createdAt?: string  // ISO 문자열 — 날짜 선택 시 전달
+}): Promise<Photo> {
   const supabase = await createClient()
-  const serviceClient = await createServiceClient()
-  const files = formData.getAll('files') as File[]
-  const photoDate = formData.get('photoDate') as string | null
 
-  if (!files.length) throw new Error('파일이 없습니다.')
+  const { data: photo, error } = await supabase
+    .from('photos')
+    .insert({
+      album_id: input.albumId,
+      caption: null,
+      storage_path: input.storagePath,
+      public_url: input.publicUrl,
+      file_name: input.fileName,
+      file_size: input.fileSize,
+      mime_type: input.mimeType,
+      author_name: input.authorName,
+      ...(input.createdAt ? { created_at: input.createdAt } : {}),
+    })
+    .select()
+    .single()
 
-  const uploaded: Photo[] = []
+  if (error) throw new Error(error.message)
 
-  const now = new Date()
-
-  for (const file of files) {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      throw new Error(`${file.name}: JPG, PNG, GIF, WebP 형식만 업로드할 수 있습니다.`)
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      throw new Error(`${file.name}: 파일 크기는 20MB를 초과할 수 없습니다.`)
-    }
-
-    const year = now.getFullYear()
-    const month = String(now.getMonth() + 1).padStart(2, '0')
-    const ext = file.name.split('.').pop() ?? 'jpg'
-    const storagePath = `photos/${year}/${month}/${uuidv4()}.${ext}`
-
-    const buffer = new Uint8Array(await file.arrayBuffer())
-    const { error: uploadError } = await serviceClient.storage
-      .from('wediary-images')
-      .upload(storagePath, buffer, { contentType: file.type, upsert: false })
-
-    if (uploadError) throw new Error(`업로드 실패: ${uploadError.message}`)
-
-    const { data: urlData } = serviceClient.storage
-      .from('wediary-images')
-      .getPublicUrl(storagePath)
-
-    // 선택한 날짜(KST) + 현재 시각 조합 → UTC ISO 문자열
-    let createdAt: string | undefined
-    if (photoDate) {
-      // 'YYYY-MM-DD'를 KST 자정으로 해석 후 현재 시각(시·분·초) 합산
-      const [y, m, d] = photoDate.split('-').map(Number)
-      const base = new Date(Date.UTC(y, m - 1, d, 0, 0, 0) - 9 * 60 * 60 * 1000)
-      // KST 자정 = UTC 전날 15:00 → 여기에 현재 KST 시각(시·분·초) 추가
-      const kstNowSeconds =
-        ((now.getUTCHours() + 9) % 24) * 3600 +
-        now.getUTCMinutes() * 60 +
-        now.getUTCSeconds()
-      createdAt = new Date(base.getTime() + kstNowSeconds * 1000).toISOString()
-    }
-
-    const { data: photo, error: dbError } = await supabase
-      .from('photos')
-      .insert({
-        album_id: albumId,
-        caption: null,
-        storage_path: storagePath,
-        public_url: urlData.publicUrl,
-        file_name: file.name,
-        file_size: file.size,
-        mime_type: file.type,
-        author_name: authorName,
-        ...(createdAt ? { created_at: createdAt } : {}),
-      })
-      .select()
-      .single()
-
-    if (dbError) throw new Error(dbError.message)
-    uploaded.push(photo as Photo)
+  // 앨범 커버가 없으면 첫 사진을 커버로 설정
+  const album = await getAlbumById(input.albumId)
+  if (!album?.cover_image_url) {
+    await supabase
+      .from('albums')
+      .update({ cover_image_url: input.publicUrl })
+      .eq('id', input.albumId)
   }
 
-  // 첫 번째 사진이 업로드되면 앨범 커버로 설정
-  if (uploaded.length > 0) {
-    const album = await getAlbumById(albumId)
-    if (!album?.cover_image_url) {
-      await supabase
-        .from('albums')
-        .update({ cover_image_url: uploaded[0].public_url })
-        .eq('id', albumId)
-    }
-  }
-
-  revalidatePath(`/photos/album/${albumId}`)
+  revalidatePath(`/photos/album/${input.albumId}`)
   revalidatePath('/photos')
-  return uploaded
+  return photo as Photo
 }
 
 // 사진 삭제 (본인만)

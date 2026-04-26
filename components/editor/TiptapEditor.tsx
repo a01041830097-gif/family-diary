@@ -7,9 +7,8 @@ import { TextStyle } from '@tiptap/extension-text-style'
 import { Color } from '@tiptap/extension-color'
 import { useCallback, useState } from 'react'
 import { EditorToolbar } from './EditorToolbar'
-import { uploadImage } from '@/lib/actions/image'
+import { uploadFileToStorage } from '@/lib/supabase/storage'
 import { toast } from 'sonner'
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE } from '@/lib/constants'
 import { cn } from '@/lib/utils'
 
 interface TiptapEditorProps {
@@ -49,23 +48,11 @@ export function TiptapEditor({ content = '', onChange, placeholder = '내용을 
     editor?.chain().focus().setImage({ src: url }).run()
   }, [editor])
 
-  // 이미지 파일 업로드 공통 처리
+  // 이미지 파일 업로드 공통 처리 — 브라우저에서 Supabase Storage로 직접 업로드
   async function handleImageUpload(file: File) {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      toast.error('JPG, PNG, GIF, WebP 형식만 업로드할 수 있습니다.')
-      return
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      toast.error('파일 크기는 20MB를 초과할 수 없습니다.')
-      return
-    }
-
-    const formData = new FormData()
-    formData.append('file', file)
-
     try {
-      const result = await uploadImage(formData)
-      insertImage(result.public_url)
+      const result = await uploadFileToStorage(file, '')
+      insertImage(result.publicUrl)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.')
     }

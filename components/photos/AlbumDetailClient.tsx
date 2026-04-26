@@ -22,7 +22,8 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from '@/components/ui/alert-dialog'
-import { uploadPhotos, deletePhoto, updatePhotoCaption, deleteAlbum } from '@/lib/actions/photos'
+import { savePhotoRecord, deletePhoto, updatePhotoCaption, deleteAlbum } from '@/lib/actions/photos'
+import { uploadFileToStorage } from '@/lib/supabase/storage'
 import { toast } from 'sonner'
 import { useRouter } from 'next/navigation'
 import type { Album, Photo } from '@/types'
@@ -86,18 +87,34 @@ export function AlbumDetailClient({
     setUploadProgress({ current: 0, total: files.length })
     const uploaded: Photo[] = []
 
-    // 선택한 날짜를 FormData에 포함 — Server Action 파라미터보다 안정적으로 전달됨
+    // 선택한 날짜(KST) + 현재 시각 조합 → UTC ISO 문자열
     const dateStr = format(photoDate, 'yyyy-MM-dd')
+    const now = new Date()
+    const [y, m, d] = dateStr.split('-').map(Number)
+    const kstMidnightUtc = Date.UTC(y, m - 1, d, 0, 0, 0) - 9 * 60 * 60 * 1000
+    const kstNowSec = ((now.getUTCHours() + 9) % 24) * 3600 + now.getUTCMinutes() * 60 + now.getUTCSeconds()
+    const createdAt = new Date(kstMidnightUtc + kstNowSec * 1000).toISOString()
 
     try {
       for (let i = 0; i < files.length; i++) {
         setUploadProgress({ current: i + 1, total: files.length })
-        const fd = new FormData()
-        fd.append('files', files[i])
-        fd.append('photoDate', dateStr)
-        const result = await uploadPhotos(fd, album.id, currentUser)
-        uploaded.push(...result)
-        setPhotos((prev) => [...prev, ...result])
+
+        // Step 1: 브라우저 → Supabase Storage 직접 업로드 (서버리스 함수 크기 제한 우회)
+        const storageResult = await uploadFileToStorage(files[i], 'photos')
+
+        // Step 2: 메타데이터만 Server Action으로 DB 저장
+        const photo = await savePhotoRecord({
+          albumId: album.id,
+          authorName: currentUser,
+          storagePath: storageResult.storagePath,
+          publicUrl: storageResult.publicUrl,
+          fileName: storageResult.fileName,
+          fileSize: storageResult.fileSize,
+          mimeType: storageResult.mimeType,
+          createdAt,
+        })
+        uploaded.push(photo)
+        setPhotos((prev) => [...prev, photo])
       }
       toast.success(`${uploaded.length}장 업로드 완료!`)
     } catch (err) {

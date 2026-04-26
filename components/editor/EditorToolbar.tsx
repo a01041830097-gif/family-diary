@@ -20,9 +20,9 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/utils'
 import { useRef, useState } from 'react'
-import { uploadImage } from '@/lib/actions/image'
+import { uploadFileToStorage } from '@/lib/supabase/storage'
 import { toast } from 'sonner'
-import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_SIZE } from '@/lib/constants'
+import { ALLOWED_IMAGE_TYPES } from '@/lib/constants'
 
 // Tailwind 클래스는 정적 문자열로 명시 → JIT 포함 보장
 const TEXT_COLORS = [
@@ -118,22 +118,11 @@ export function EditorToolbar({ editor, onImageInsert }: EditorToolbarProps) {
     },
   ]
 
+  // 이미지 파일 업로드 — 브라우저에서 Supabase Storage로 직접 업로드
   async function handleImageFile(file: File) {
-    if (!ALLOWED_IMAGE_TYPES.includes(file.type)) {
-      toast.error('JPG, PNG, GIF, WebP 형식만 업로드할 수 있습니다.')
-      return
-    }
-    if (file.size > MAX_IMAGE_SIZE) {
-      toast.error('파일 크기는 20MB를 초과할 수 없습니다.')
-      return
-    }
-
-    const formData = new FormData()
-    formData.append('file', file)
-
     try {
-      const result = await uploadImage(formData)
-      onImageInsert(result.public_url)
+      const result = await uploadFileToStorage(file, '')
+      onImageInsert(result.publicUrl)
     } catch (err) {
       toast.error(err instanceof Error ? err.message : '이미지 업로드에 실패했습니다.')
     }
