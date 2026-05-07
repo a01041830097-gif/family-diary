@@ -1,5 +1,6 @@
 import { notFound } from 'next/navigation'
 import { getDiaryById, getAdjacentDiaries } from '@/lib/actions/diary'
+import { getComments } from '@/lib/actions/comment'
 import { getCurrentUser } from '@/lib/auth'
 import { DiaryDetail } from '@/components/diary/DiaryDetail'
 import type { Metadata } from 'next'
@@ -22,13 +23,20 @@ export default async function DiaryPage({ params }: DiaryPageProps) {
   const [diary, currentUser] = await Promise.all([getDiaryById(id), getCurrentUser()])
   if (!diary) notFound()
 
-  const adjacent = await getAdjacentDiaries(diary.created_at).catch(() => ({
-    prev: null,
-    next: null,
-  }))
+  const [adjacent, comments] = await Promise.all([
+    getAdjacentDiaries(diary.created_at).catch(() => ({ prev: null, next: null })),
+    getComments(id),
+  ])
 
-  // 현재 로그인한 사용자가 이 일기의 작성자인지 확인
   const isOwner = !!currentUser && currentUser === diary.author_name
 
-  return <DiaryDetail diary={diary} adjacent={adjacent} isOwner={isOwner} />
+  return (
+    <DiaryDetail
+      diary={diary}
+      adjacent={adjacent}
+      isOwner={isOwner}
+      currentUser={currentUser}
+      comments={comments}
+    />
+  )
 }

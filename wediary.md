@@ -165,7 +165,14 @@
 2. **메타 정보** — 제목(큰 폰트 bold), 작성자명, 작성일(YYYY년 MM월 DD일), 감정 이모티콘+이름, 날씨 이모티콘+이름
 3. **액션 버튼** — 우측 상단. 수정(연필 아이콘→`/diary/[id]/edit`), 삭제(휴지통 아이콘→확인 팝업)
 4. **본문** — Tiptap HTML 렌더링. prose 클래스 적용. 이미지는 본문 흐름 내 표시
-5. **이전/다음 글** — 하단 좌우. "← 이전 글: [제목]" / "다음 글: [제목] →". 없으면 해당 방향 숨김
+5. **댓글 영역** — 본문 아래, 이전/다음 글 위. "댓글 N개" 제목 + 목록 + 작성 폼
+6. **이전/다음 글** — 하단 좌우. "← 이전 글: [제목]" / "다음 글: [제목] →". 없으면 해당 방향 숨김
+
+### 6.2 댓글 기능
+- **목록**: 오래된순(위→아래). 작성자명 + 작성 시간(24시간 이내 "N분 전", 이후 "YYYY.MM.DD") + 내용
+- **작성 폼**: 로그인한 계정명 자동 입력. shadcn Textarea (placeholder: "댓글을 남겨보세요..."). 등록 Button
+- **삭제**: 본인 댓글만 X 아이콘 표시. 확인 없이 즉시 삭제(낙관적 삭제 + router.refresh())
+- **CommentSection** — 'use client'. useTransition으로 로딩 상태 관리. router.refresh()로 서버 데이터 동기화
 
 ---
 
@@ -322,7 +329,23 @@ CREATE TABLE diary_images (
 CREATE INDEX idx_diary_images_diary_id ON diary_images(diary_id);
 ```
 
-### 14.5 RLS (모든 접근 허용, 인증은 middleware에서 처리)
+### 14.5 comments 테이블
+```sql
+CREATE TABLE comments (
+  id          UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+  diary_id    UUID        NOT NULL REFERENCES diaries(id) ON DELETE CASCADE,
+  author_name VARCHAR(20) NOT NULL,
+  content     TEXT        NOT NULL,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_comments_diary_id ON comments(diary_id);
+
+ALTER TABLE comments ENABLE ROW LEVEL SECURITY;
+CREATE POLICY "Allow all access" ON comments FOR ALL USING (true) WITH CHECK (true);
+```
+
+### 14.6 RLS (모든 접근 허용, 인증은 middleware에서 처리)
 ```sql
 ALTER TABLE diaries ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow all access" ON diaries FOR ALL USING (true) WITH CHECK (true);
@@ -331,7 +354,7 @@ ALTER TABLE diary_images ENABLE ROW LEVEL SECURITY;
 CREATE POLICY "Allow all access" ON diary_images FOR ALL USING (true) WITH CHECK (true);
 ```
 
-### 14.6 Storage 버킷
+### 14.7 Storage 버킷
 ```sql
 INSERT INTO storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 VALUES (
@@ -370,7 +393,12 @@ CREATE POLICY "Authenticated delete" ON storage.objects
 - `getAuthors()` → string[] (SELECT DISTINCT author_name)
 - `getDiaryDates(year, month)` → number[] (해당 월 일기 존재 날짜 목록)
 
-### 15.3 image.ts
+### 15.3 comment.ts
+- `getComments(diaryId)` → Comment[] (오래된순)
+- `createComment({ diary_id, author_name, content })` → void
+- `deleteComment(id)` → void (diary_id 조회 후 revalidatePath)
+
+### 15.4 image.ts
 - `uploadImage(formData)` → { public_url, storage_path, file_name, file_size, mime_type }
 - `deleteImage(storagePath)` → void
 

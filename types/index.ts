@@ -78,6 +78,15 @@ export interface EmojiItem {
   label: string
 }
 
+// 댓글 타입
+export interface Comment {
+  id: string
+  diary_id: string
+  author_name: string
+  content: string
+  created_at: string
+}
+
 // ── 사진첩 타입 ───────────────────────────────────────────
 
 // 앨범

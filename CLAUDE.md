@@ -12,13 +12,13 @@
 ## 폴더 구조
 - src/app/              : 페이지 라우트 (App Router)
 - src/components/layout/ : Sidebar, MobileTabBar, ThemeToggle
-- src/components/diary/  : DiaryCard, DiaryListItem, DiaryList, DiaryDetail, DiaryForm, DiaryNavigation, DeleteDialog
+- src/components/diary/  : DiaryCard, DiaryListItem, DiaryList, DiaryDetail, DiaryForm, DiaryNavigation, DeleteDialog, CommentSection
 - src/components/editor/ : TiptapEditor, EditorToolbar, ImageUpload
 - src/components/sidebar/: MiniCalendar, SearchBar, AuthorFilter
 - src/components/common/ : EmotionPicker, WeatherPicker, Pagination, ViewToggle
 - src/components/photos/ : AlbumCard, AlbumCreateDialog, AlbumDetailClient, PhotoGrid, PhotoLightbox, DateGroupedPhotos, PhotosPageClient
 - src/lib/supabase/      : client.ts (브라우저), server.ts (서버)
-- src/lib/actions/       : diary.ts, auth.ts, image.ts, photos.ts
+- src/lib/actions/       : diary.ts, auth.ts, image.ts, photos.ts, comment.ts
 - src/lib/constants.ts   : 감정(12종)/날씨(8종) 이모티콘 상수
 - src/lib/utils.ts       : 날짜 포맷, HTML 파싱 유틸
 - src/types/index.ts     : TypeScript 타입 정의
@@ -43,6 +43,7 @@
 ## DB 테이블
 - diaries : id(UUID PK), title(VARCHAR 100), content(TEXT, HTML), author_name(VARCHAR 20), emotion(VARCHAR 20, nullable), weather(VARCHAR 20, nullable), created_at(TIMESTAMPTZ), updated_at(TIMESTAMPTZ, 트리거 자동갱신)
 - diary_images : id(UUID PK), diary_id(FK→diaries, CASCADE), storage_path(TEXT), public_url(TEXT), file_name(VARCHAR 255), file_size(INTEGER), mime_type(VARCHAR 50), created_at(TIMESTAMPTZ)
+- comments : id(UUID PK), diary_id(FK→diaries, CASCADE), author_name(VARCHAR 20, NOT NULL), content(TEXT, NOT NULL), created_at(TIMESTAMPTZ)
 - albums : id(UUID PK), title(VARCHAR 100), cover_image_url(TEXT, nullable), author_name(VARCHAR 20), created_at(TIMESTAMPTZ)
 - photos : id(UUID PK), album_id(UUID, nullable FK→albums CASCADE), caption(TEXT, nullable), storage_path(TEXT), public_url(TEXT), file_name(VARCHAR 255), file_size(INTEGER), mime_type(VARCHAR 50), author_name(VARCHAR 20), created_at(TIMESTAMPTZ)
 - Storage 버킷: wediary-images (Public, 20MB 제한) — 경로: photos/{year}/{month}/{uuid}.ext

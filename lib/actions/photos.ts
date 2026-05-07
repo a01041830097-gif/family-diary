@@ -47,23 +47,35 @@ export async function getAlbumsByDate(dateStr: string): Promise<Album[]> {
   }))
 }
 
-// 앨범 목록 조회 (사진 수 포함)
+// 앨범 목록 조회 — 가장 최근 사진 날짜 기준 내림차순 정렬
 export async function getAlbums(): Promise<Album[]> {
   const supabase = await createClient()
   const { data, error } = await supabase
     .from('albums')
-    .select('*, photos(count)')
-    .order('created_at', { ascending: false })
+    .select('*, photos(created_at)')
 
   if (error) return []
 
-  return (data ?? []).map((row) => ({
+  // 앨범별 가장 최근 photos.created_at 계산 후 정렬
+  // 사진이 없는 앨범은 albums.created_at을 fallback으로 사용
+  const withLatest = (data ?? []).map((row) => {
+    const photos = (row.photos as { created_at: string }[]) ?? []
+    const latestPhotoAt =
+      photos.length > 0
+        ? photos.reduce((max, p) => (p.created_at > max ? p.created_at : max), '')
+        : (row.created_at as string)
+    return { row, latestPhotoAt, photoCount: photos.length }
+  })
+
+  withLatest.sort((a, b) => b.latestPhotoAt.localeCompare(a.latestPhotoAt))
+
+  return withLatest.map(({ row, photoCount }) => ({
     id: row.id as string,
     title: row.title as string,
     cover_image_url: row.cover_image_url as string | null,
     author_name: row.author_name as string,
     created_at: row.created_at as string,
-    photo_count: (row.photos as { count: number }[])?.[0]?.count ?? 0,
+    photo_count: photoCount,
   }))
 }
 

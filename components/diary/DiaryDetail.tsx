@@ -1,10 +1,11 @@
 import Link from 'next/link'
 import { ArrowLeft, Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import type { DiaryWithImages } from '@/types'
+import type { DiaryWithImages, Comment } from '@/types'
 import { formatDateDetail, getEmotion, getWeather } from '@/lib/utils'
 import { DeleteDialog } from './DeleteDialog'
 import { DiaryNavigation } from './DiaryNavigation'
+import { CommentSection } from './CommentSection'
 
 interface DiaryDetailProps {
   diary: DiaryWithImages
@@ -12,10 +13,12 @@ interface DiaryDetailProps {
     prev: { id: string; title: string } | null
     next: { id: string; title: string } | null
   }
-  isOwner: boolean // 현재 로그인한 사용자 = 작성자 여부
+  isOwner: boolean
+  currentUser: string | null
+  comments: Comment[]
 }
 
-export function DiaryDetail({ diary, adjacent, isOwner }: DiaryDetailProps) {
+export function DiaryDetail({ diary, adjacent, isOwner, currentUser, comments }: DiaryDetailProps) {
   const emotion = getEmotion(diary.emotion)
   const weather = getWeather(diary.weather)
 
@@ -70,6 +73,9 @@ export function DiaryDetail({ diary, adjacent, isOwner }: DiaryDetailProps) {
         className="prose prose-sm dark:prose-invert max-w-none"
         dangerouslySetInnerHTML={{ __html: diary.content }}
       />
+
+      {/* 댓글 */}
+      <CommentSection diaryId={diary.id} initialComments={comments} currentUser={currentUser} />
 
       {/* 이전/다음 글 */}
       <DiaryNavigation prev={adjacent.prev} next={adjacent.next} />

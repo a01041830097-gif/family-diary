@@ -1,0 +1,8 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"d:\\\\we diary\\\\cursor-diary\" -Recurse -Name)",
+      "Bash(Select-Object -First 80)"
+    ]
+  }
+}
